@@ -3,6 +3,7 @@ from typing import Optional, List
 from datetime import datetime
 
 from app.models.enums import OrderStatus, PaymentStatus, ReturnStatus
+from app.schemas.review import ReviewOut
 
 class OrderItemCreate(BaseModel):
     menu_item_id: int
@@ -46,6 +47,7 @@ class OrderOut(BaseModel):
     items: List[OrderItemOut]
     customer: UserBrief
     delivery_partner: Optional[UserBrief] = None
+    review: Optional[ReviewOut]
 
     model_config=ConfigDict(from_attributes=True)
 
@@ -61,3 +63,9 @@ class OrderStatusUpdate(BaseModel):
 
 class AssignDelivery(BaseModel):
     delivery_partner_id: int
+
+
+class ReturnRequest(BaseModel):
+    reason: str = Field(min_length=5, max_length=500)
+
+    model_config=ConfigDict(str_strip_whitespace=True)

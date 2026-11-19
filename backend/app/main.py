@@ -5,19 +5,21 @@ from typing import Optional, List
 from decimal import Decimal, ROUND_HALF_UP
 
 from sqlalchemy.orm import Session, Query as sql_query
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy import or_, func
 
 from datetime import date, datetime, timedelta
 
 from app.db.database import engine, Base, get_db
 
-from app.models.enums import UserRole, OrderStatus, PaymentStatus, LedgerEntryType
+from app.models.enums import UserRole, OrderStatus, PaymentStatus, LedgerEntryType, ReturnStatus
 from app.models.user import User
 from app.models.restaurant import Restaurant
 from app.models.menu_item import MenuItem
 from app.models.order import Order, OrderStatus
 from app.models.order_item import OrderItem
 from app.models.payment_ledger import PaymentLedger
+from app.models.review import Review
 
 from app.core.security import hash_password, verify_password, create_access_token
 from app.core.deps import get_current_user, require_roles
@@ -26,7 +28,8 @@ from app.core.pagination import paginate
 from app.schemas.auth import UserOut, UserRegister, TokenResponse, UserLogin
 from app.schemas.restaurant import RestaurantPage, RestaurantOut
 from app.schemas.menu import MenuItemPage, MenuItemCreate, MenuItemOut, MenuItemUpdate, AvailabilityUpdate
-from app.schemas.order import OrderOut, OrderCreate, OrderPage, OrderStatusUpdate, UserBrief, AssignDelivery
+from app.schemas.order import OrderOut, OrderCreate, OrderPage, OrderStatusUpdate, UserBrief, AssignDelivery, ReturnRequest
+from app.schemas.review import ReviewOut, ReviewCreate
 
 from app.services.order_service import change_status
 
@@ -753,7 +756,7 @@ def get_delivery_order(
     tags=["Delivery"]
 )
 def delivery_list_orders(
-    status_filter: OrderStatus = Query(None, alias="status"),
+    status_filter: Optional[OrderStatus] = Query(None, alias="status"),
     page: int = Query(1, ge=1),
     limit: int = Query(10, ge=1, le=50),
     partner: User = Depends(require_roles(UserRole.DELIVERY)),
@@ -821,4 +824,181 @@ def delivery_history(
     return paginate(query, page, limit)
 
 
+# --------------- REVIEW: CUSTOMER ------------------
 
+@app.post(
+    "/orders/{order_id}/review",
+    response_model=ReviewOut,
+    status_code=status.HTTP_201_CREATED,
+    tags=["Reviews"]
+)
+def submit_review(
+    order_id: int,
+    payload: ReviewCreate,
+    customer: User = Depends(require_roles(UserRole.CUSTOMER)),
+    db: Session = Depends(get_db)
+):
+    order = get_customer_order(order_id, customer, db)
+
+    if order.status != OrderStatus.DELIVERED:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="You can review an order only after it is delivered"
+        )
+
+    if order.review is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="You have already reviewed this order"
+        )
+
+    review = Review(
+        order_id=order_id,
+        customer_id=customer.id,
+        restaurant_id=order.restaurant_id,
+        rating=payload.rating,
+        comment=payload.comment or None
+    )
+    db.add(review)
+
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="You have already reviewed this order"
+        )
+
+    db.refresh(review)
+    return review
+
+@app.post(
+    "/orders/{order_id}/return",
+    response_model=OrderOut,
+    tags=["Orders"]
+)
+def return_request(
+    order_id: int,
+    payload: ReturnRequest,
+    customer: User = Depends(require_roles(UserRole.CUSTOMER)),
+    db: Session = Depends(get_db)
+):
+    order = get_customer_order(order_id, customer, db)
+
+    if order.return_status != ReturnStatus.NONE:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="A return has already been requested for this order"
+        )
+    if order.status != OrderStatus.DELIVERED:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="You can request a return only after the order is delivered"
+        )
+
+    order.return_status = ReturnStatus.REQUESTED
+    order.return_reason = payload.reason
+
+    db.commit()
+    db.refresh(order)
+    return order
+
+
+# ---------------- RETURN: OWNER SIDE -----------------
+
+@app.get(
+    "/owner/returns",
+    response_model=OrderPage,
+    tags=["Owner"]
+)
+def owner_list_return(
+    return_filter: ReturnStatus = Query(ReturnStatus.REQUESTED, alias="return_status"),
+    page: int = Query(1, ge=1),
+    limit: int = Query(10, ge=1, le=50),
+    owner: User = Depends(require_roles(UserRole.OWNER)),
+    db: Session = Depends(get_db)
+):
+    if return_filter == ReturnStatus.NONE:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Choose REQUESTED, APPROVED or REJECTED"
+        )
+
+    restaurant = get_owner_restaurant(owner, db)
+    query = (
+        db.query(Order)
+        .filter(
+            Order.restaurant_id == restaurant.id,
+            Order.return_status == return_filter
+        )
+        .order_by(Order.updated_at.desc(), Order.id.desc())
+    )
+
+    return paginate(query, page, limit)
+
+@app.post(
+    "/owner/returns/{order_id}/approve",
+    response_model=OrderOut,
+    tags=["Owner"]
+)
+def owner_approve_return(
+    order_id: int,
+    owner: User = Depends(require_roles(UserRole.OWNER)),
+    db: Session = Depends(get_db)
+):
+    restaurant = get_owner_restaurant(owner, db)
+    order = get_owner_order(order_id, restaurant, db)
+
+    if order.return_status != ReturnStatus.REQUESTED:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="This order has no pending return request"
+        )
+
+    try:
+        change_status(order, OrderStatus.REFUNDED, owner)
+        order.payment_status = PaymentStatus.refunded
+        order.return_status = ReturnStatus.APPROVED
+
+        db.add(
+            PaymentLedger(
+                order_id=order_id,
+                entry_type=LedgerEntryType.REFUND,
+                amount=order.total_amount,
+                status="success"
+            )
+        )
+
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+
+    db.refresh(order)
+    return order
+
+@app.post(
+    "/owner/returns/{order_id}/reject",
+    response_model=OrderOut,
+    tags=["Owner"]
+)
+def owner_reject_return(
+    order_id: int,
+    owner: User = Depends(require_roles(UserRole.OWNER)),
+    db: Session = Depends(get_db)
+):
+    restaurant = get_owner_restaurant(owner, db)
+    order = get_owner_order(order_id, restaurant, db)
+
+    if order.return_status != ReturnStatus.REQUESTED:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="This order has no pending return request"
+        )
+
+    order.return_status = ReturnStatus.REJECTED
+    db.commit()
+    db.refresh(order)
+
+    return order

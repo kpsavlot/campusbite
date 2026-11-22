@@ -7,6 +7,9 @@ class Settings(BaseSettings):
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60
     OPENAI_API_KEY: str = ""
     CORS_ORIGINS: str = "http://localhost:5173"
+    
+    REMINDER_AFTER_MINUTES: int = 15
+    REMINDER_CHECK_INTERVAL_SECONDS: int = 60
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 

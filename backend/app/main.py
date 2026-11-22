@@ -20,6 +20,7 @@ from app.models.order import Order, OrderStatus
 from app.models.order_item import OrderItem
 from app.models.payment_ledger import PaymentLedger
 from app.models.review import Review
+from app.models.reminder_log import ReminderLog
 
 from app.core.security import hash_password, verify_password, create_access_token
 from app.core.deps import get_current_user, require_roles
@@ -30,11 +31,17 @@ from app.schemas.restaurant import RestaurantPage, RestaurantOut
 from app.schemas.menu import MenuItemPage, MenuItemCreate, MenuItemOut, MenuItemUpdate, AvailabilityUpdate
 from app.schemas.order import OrderOut, OrderCreate, OrderPage, OrderStatusUpdate, UserBrief, AssignDelivery, ReturnRequest
 from app.schemas.review import ReviewOut, ReviewCreate
+from app.schemas.stats import OwnerStats, TopItem
+from app.schemas.reminder import ReminderPage, ReminderOut
 
 from app.services.order_service import change_status
+from app.services.reminder_service import reminder_loop
+
+from contextlib import asynccontextmanager
 
 import logging
 import time
+import asyncio
 
 # ----------- Configuring Logger -----------
 
@@ -45,10 +52,23 @@ logging.basicConfig(
 
 logger = logging.getLogger("campusbite")
 
+# ---------- Lifespan function ------------
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    task = asyncio.create_task(reminder_loop())
+    logger.info("Rreminder loop started")
+    yield
+    try:
+        task.cancel()
+        await task
+    except asyncio.CancelledError:
+        pass
+    logger.info("Reminder loop stopped")
+
 
 # ----------- Setup FastAPI ---------------
 
-app = FastAPI(title="CampusBite API")
+app = FastAPI(title="CampusBite API", lifespan=lifespan)
 Base.metadata.create_all(bind=engine)
 
 app.add_middleware(
@@ -1002,3 +1022,197 @@ def owner_reject_return(
     db.refresh(order)
 
     return order
+
+# -------------- STATS: OWNER ----------------
+
+@app.get(
+    "/owner/stats",
+    response_model=OwnerStats,
+    tags=["Owner"]
+)
+def owner_get_stats(
+    owner: User = Depends(require_roles(UserRole.OWNER)),
+    db: Session = Depends(get_db)
+):
+    restaurant = get_owner_restaurant(owner, db)
+
+    # 1. total orders
+    total_orders = (
+        db.query(func.count(Order.id))
+        .filter(Order.restaurant_id == restaurant.id)
+        .scalar() or 0
+    )
+
+    # 2. orders_by_status
+    rows = (
+        db.query(Order.status, func.count(Order.id))
+        .filter(Order.restaurant_id == restaurant.id)
+        .group_by(Order.status)
+        .all()
+    )
+
+    orders_by_status = {s.value: 0 for s in OrderStatus}
+    for order_status, count in rows:
+        orders_by_status[order_status] = count
+
+    # 3. revenue: DELIVERED orders only
+    revenue = (
+        db.query(func.sum(Order.total_amount))
+        .filter(
+            Order.restaurant_id == restaurant.id,
+            Order.status == OrderStatus.DELIVERED
+        )
+        .scalar()
+    )
+
+    # 4. refunded amount
+    refunded_amount = (
+        db.query(func.sum(Order.total_amount))
+        .filter(
+            Order.restaurant_id == restaurant.id,
+            Order.status == OrderStatus.REFUNDED
+        )
+        .scalar()
+    )
+
+    # 5. pending returns
+    pending_returns = (
+        db.query(func.count(Order.id))
+        .filter(
+            Order.restaurant_id == restaurant.id,
+            Order.return_status == ReturnStatus.REQUESTED
+        )
+        .scalar() or 0
+    )
+
+    # 6. Review count and average rating
+    review_count, average_rating = (
+        db.query(func.count(Review.id), func.avg(Review.rating))
+        .filter(Review.restaurant_id == restaurant.id)
+        .one()
+    )
+
+    # 7. Top items
+    top_rows = (
+        db.query(
+            MenuItem.id,
+            MenuItem.name,
+            func.sum(OrderItem.quantity).label("quantity_sold")
+        )
+        .join(OrderItem, OrderItem.menu_item_id == MenuItem.id)
+        .join(Order, Order.id == OrderItem.order_id)
+        .filter(
+            Order.restaurant_id == restaurant.id,
+            Order.status != OrderStatus.CANCELLED
+        )
+        .group_by(MenuItem.id, MenuItem.name)
+        .order_by(func.sum(OrderItem.quantity).desc(), MenuItem.id.desc())
+        .limit(5)
+        .all()
+    )
+
+    return OwnerStats(
+        total_orders=total_orders,
+        orders_by_status=orders_by_status,
+        revenue=round(float(revenue or 0), 2),
+        refunded_amount=round(float(refunded_amount or 0), 2),
+        pending_returns=pending_returns,
+        review_count=review_count or 0,
+        average_rating=round(float(average_rating), 2) if average_rating is not None else None,
+        top_items=[
+            TopItem(menu_item_id=r[0], name=r[1], quantity_sold=int(r[2]))
+            for r in top_rows
+        ]
+    )
+
+# ------------ OWNER: REMINDER -------------
+PENDING_ORDER_STATUSES = [OrderStatus.PLACED, OrderStatus.ACCEPTED]
+
+def get_owner_reminder(
+        reminder_id: int, restaurant: Restaurant, db: Session
+) -> ReminderOut:
+    reminder = (
+        db.query(ReminderLog)
+        .filter(
+            ReminderLog.id == reminder_id,
+            ReminderLog.restaurant_id == restaurant.id
+        )
+        .first()
+    )
+
+    if reminder is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Reminder not found"
+        )
+    
+    return reminder
+
+@app.get(
+    "/owner/reminders",
+    response_model=ReminderPage,
+    tags=["Reminders"]
+)
+def owner_list_reminders(
+    unread_only: bool = True,
+    page: int = Query(1, ge=1),
+    limit: int = Query(10, ge=1, le=50),
+    owner: User = Depends(require_roles(UserRole.OWNER)),
+    db: Session = Depends(get_db)
+):
+    restaurant = get_owner_restaurant(owner, db)
+
+    query = (
+        db.query(ReminderLog)
+        .filter(
+            ReminderLog.restaurant_id == restaurant.id
+        )
+    )
+    if unread_only:
+        query = (
+            query.join(Order, Order.id == ReminderLog.order_id)
+            .filter(
+                ReminderLog.is_read == False,
+                Order.status.in_(PENDING_ORDER_STATUSES)
+            )
+        )
+
+    query = query.order_by(ReminderLog.created_at.desc(), ReminderLog.id.desc())
+
+    return paginate(query, page, limit)
+
+@app.patch(
+    "/owner/reminders/{reminder_id}/read",
+    response_model=ReminderOut,
+    tags=["Reminders"]
+)
+def owner_mark_reminder_read(
+    reminder_id: int,
+    owner: User = Depends(require_roles(UserRole.OWNER)),
+    db: Session = Depends(get_db)
+):
+    restaurant = get_owner_restaurant(owner, db)
+
+    reminder = get_owner_reminder(reminder_id, restaurant, db)
+
+    reminder.is_read = True
+    db.commit()
+    db.refresh(reminder)
+    return reminder
+
+@app.post("/owner/reminders/read-all", tags=["Reminders"])
+def owner_mark_all_reminders_read(
+    owner: User = Depends(require_roles(UserRole.OWNER)),
+    db: Session = Depends(get_db),
+):
+    restaurant = get_owner_restaurant(owner, db)
+    updated = (
+        db.query(ReminderLog)
+        .filter(
+            ReminderLog.restaurant_id == restaurant.id,
+            ReminderLog.is_read == False
+        )
+        .update({ReminderLog.is_read: True}, synchronize_session=False)
+    )
+    db.commit()
+    return {"marked_read": updated}

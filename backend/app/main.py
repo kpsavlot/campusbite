@@ -25,6 +25,7 @@ from app.models.reminder_log import ReminderLog
 from app.core.security import hash_password, verify_password, create_access_token
 from app.core.deps import get_current_user, require_roles
 from app.core.pagination import paginate
+from app.core.config import settings
 
 from app.schemas.auth import UserOut, UserRegister, TokenResponse, UserLogin
 from app.schemas.restaurant import RestaurantPage, RestaurantOut
@@ -33,11 +34,14 @@ from app.schemas.order import OrderOut, OrderCreate, OrderPage, OrderStatusUpdat
 from app.schemas.review import ReviewOut, ReviewCreate
 from app.schemas.stats import OwnerStats, TopItem
 from app.schemas.reminder import ReminderPage, ReminderOut
+from app.schemas.ai import InsightResponse, InsightRequest
 
 from app.services.order_service import change_status
 from app.services.reminder_service import reminder_loop
+from app.services.ai_service import get_order_insight
 
 from contextlib import asynccontextmanager
+from collections import defaultdict, deque
 
 import logging
 import time
@@ -1216,3 +1220,38 @@ def owner_mark_all_reminders_read(
     )
     db.commit()
     return {"marked_read": updated}
+
+# -------------- CUSTOMER: AI INSIGHT --------------
+ai_request_times: dict = defaultdict(deque)
+
+def check_ai_rate_liimit(user_id: int):
+    now = time.monotonic()
+    window = ai_request_times[user_id]
+
+    while window and (now - window[0]) > 60:
+        window.popleft()
+
+    if len(window) >= settings.AI_RATE_LIMIT_PER_MINUTE:
+        retry_after = int(60 - (now - window[0])) + 1
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many AI requests. Please wait a moment and try again.",
+            headers={"Retry-After": str(retry_after)}
+        )
+
+    window.append(now)
+
+@app.post(
+    "/ai/insights",
+    response_model=InsightResponse,
+    tags=["AI"]
+)
+def ai_insights(
+    payload: InsightRequest,
+    customer: User = Depends(require_roles(UserRole.CUSTOMER)),
+    db: Session = Depends(get_db)
+):
+    check_ai_rate_liimit(customer.id)
+    answer, order_count = get_order_insight(payload.question, customer, db)
+
+    return InsightResponse(answer=answer, orders_considered=order_count)

@@ -60,7 +60,7 @@ logger = logging.getLogger("campusbite")
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     task = asyncio.create_task(reminder_loop())
-    logger.info("Rreminder loop started")
+    logger.info("Reminder loop started")
     yield
     try:
         task.cancel()

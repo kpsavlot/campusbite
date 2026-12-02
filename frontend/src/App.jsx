@@ -5,10 +5,10 @@ import Restaurants from "./pages/Restaurants.jsx";
 import OwnerDashboard from "./pages/OwnerDashboard.jsx";
 import DeliveryDashboard from "./pages/DeliveryDashboard.jsx";
 import ProtectedRoute from "./routes/ProtectedRoute.jsx";
+import Layout from "./components/Layout.jsx";
 import { useAuth } from "./context/AuthContext.jsx";
 import { ROLE_HOME } from "./utils/roles.js";
 
-// any unknown address: send the person to where they belong
 function HomeRedirect() {
   const { user, loading } = useAuth();
 
@@ -21,6 +21,15 @@ function HomeRedirect() {
   return <Navigate to="/login" replace />;
 }
 
+// a protected page with the navbar around it
+function Page({ roles, children }) {
+  return (
+    <ProtectedRoute allowedRoles={roles}>
+      <Layout>{children}</Layout>
+    </ProtectedRoute>
+  );
+}
+
 function App() {
   return (
     <Routes>
@@ -30,25 +39,25 @@ function App() {
       <Route
         path="/restaurants"
         element={
-          <ProtectedRoute allowedRoles={["CUSTOMER"]}>
+          <Page roles={["CUSTOMER"]}>
             <Restaurants />
-          </ProtectedRoute>
+          </Page>
         }
       />
       <Route
         path="/owner"
         element={
-          <ProtectedRoute allowedRoles={["OWNER"]}>
+          <Page roles={["OWNER"]}>
             <OwnerDashboard />
-          </ProtectedRoute>
+          </Page>
         }
       />
       <Route
         path="/delivery"
         element={
-          <ProtectedRoute allowedRoles={["DELIVERY"]}>
+          <Page roles={["DELIVERY"]}>
             <DeliveryDashboard />
-          </ProtectedRoute>
+          </Page>
         }
       />
 

@@ -8,7 +8,7 @@ class UserRegister(BaseModel):
     email: EmailStr
     password: str = Field(min_length=6, max_length=72)
     role: UserRole = UserRole.CUSTOMER
-    phone: str = Field(min_length=13, max_length=13)
+    phone: str = Field(min_length=10, max_length=13)
     address: Optional[str] = Field(default=None, max_length=255)
 
 class UserLogin(BaseModel):

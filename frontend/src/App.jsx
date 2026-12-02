@@ -1,20 +1,59 @@
-import { useEffect, useState } from "react";
-import { api } from "./api/client";
+import { Routes, Route, Navigate } from "react-router-dom";
+import Login from "./pages/Login.jsx";
+import Register from "./pages/Register.jsx";
+import Restaurants from "./pages/Restaurants.jsx";
+import OwnerDashboard from "./pages/OwnerDashboard.jsx";
+import DeliveryDashboard from "./pages/DeliveryDashboard.jsx";
+import ProtectedRoute from "./routes/ProtectedRoute.jsx";
+import { useAuth } from "./context/AuthContext.jsx";
+import { ROLE_HOME } from "./utils/roles.js";
+
+// any unknown address: send the person to where they belong
+function HomeRedirect() {
+  const { user, loading } = useAuth();
+
+  if (loading) {
+    return <p style={{ padding: 24 }}>Loading...</p>;
+  }
+  if (user) {
+    return <Navigate to={ROLE_HOME[user.role]} replace />;
+  }
+  return <Navigate to="/login" replace />;
+}
 
 function App() {
-  const [message, setMessage] = useState("Checking backend...");
-
-  useEffect(() => {
-    api("/health")
-      .then((data) => setMessage("Backend says: " + data.status))
-      .catch((err) => setMessage(err.message));
-  }, []);
-
   return (
-    <div style={{ padding: 24 }}>
-      <h1>CampusBite</h1>
-      <p>{message}</p>
-    </div>
+    <Routes>
+      <Route path="/login" element={<Login />} />
+      <Route path="/register" element={<Register />} />
+
+      <Route
+        path="/restaurants"
+        element={
+          <ProtectedRoute allowedRoles={["CUSTOMER"]}>
+            <Restaurants />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/owner"
+        element={
+          <ProtectedRoute allowedRoles={["OWNER"]}>
+            <OwnerDashboard />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/delivery"
+        element={
+          <ProtectedRoute allowedRoles={["DELIVERY"]}>
+            <DeliveryDashboard />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route path="*" element={<HomeRedirect />} />
+    </Routes>
   );
 }
 

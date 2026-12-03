@@ -8,6 +8,8 @@ import ProtectedRoute from "./routes/ProtectedRoute.jsx";
 import Layout from "./components/Layout.jsx";
 import { useAuth } from "./context/AuthContext.jsx";
 import { ROLE_HOME } from "./utils/roles.js";
+import RestaurantMenu from "./pages/RestaurantMenu.jsx";
+import Cart from "./pages/Cart.jsx";
 
 function HomeRedirect() {
   const { user, loading } = useAuth();
@@ -41,6 +43,22 @@ function App() {
         element={
           <Page roles={["CUSTOMER"]}>
             <Restaurants />
+          </Page>
+        }
+      />
+            <Route
+        path="/restaurants/:id"
+        element={
+          <Page roles={["CUSTOMER"]}>
+            <RestaurantMenu />
+          </Page>
+        }
+      />
+      <Route
+        path="/cart"
+        element={
+          <Page roles={["CUSTOMER"]}>
+            <Cart />
           </Page>
         }
       />

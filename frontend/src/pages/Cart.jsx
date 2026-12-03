@@ -68,6 +68,8 @@ function Cart() {
           This is a demo payment, so no real money was charged.
         </p>
         <Link to="/restaurants">Browse more restaurants</Link>
+        <br />
+        <Link to="/orders">View my orders</Link>
       </div>
     );
   }

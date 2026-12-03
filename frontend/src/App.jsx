@@ -10,6 +10,9 @@ import { useAuth } from "./context/AuthContext.jsx";
 import { ROLE_HOME } from "./utils/roles.js";
 import RestaurantMenu from "./pages/RestaurantMenu.jsx";
 import Cart from "./pages/Cart.jsx";
+import MyOrders from "./pages/MyOrders.jsx";
+import OrderDetail from "./pages/OrderDetail.jsx";
+import AiInsights from "./pages/AiInsights.jsx";
 
 function HomeRedirect() {
   const { user, loading } = useAuth();
@@ -59,6 +62,30 @@ function App() {
         element={
           <Page roles={["CUSTOMER"]}>
             <Cart />
+          </Page>
+        }
+      />
+      <Route
+        path="/orders"
+        element={
+          <Page roles={["CUSTOMER"]}>
+            <MyOrders />
+          </Page>
+        }
+      />
+      <Route
+        path="/orders/:id"
+        element={
+          <Page roles={["CUSTOMER"]}>
+            <OrderDetail />
+          </Page>
+        }
+      />
+      <Route
+        path="/ai"
+        element={
+          <Page roles={["CUSTOMER"]}>
+            <AiInsights />
           </Page>
         }
       />

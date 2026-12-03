@@ -419,7 +419,7 @@ async def log_requests(request: Request, call_next):
 # ---------------- ORDERS: CUSTOMER ----------------
 
 @app.post(
-    "/order",
+    "/orders",
     response_model=OrderOut,
     tags=["Orders"]
 )
@@ -596,7 +596,7 @@ def get_my_order(
     return get_customer_order(order_id, customer, db)
 
 @app.post(
-    "/oders/{order_id}/cancel",
+    "/orders/{order_id}/cancel",
     response_model=OrderOut,
     tags=["Orders"]
 )

@@ -19,6 +19,8 @@ import OwnerMenu from "./pages/OwnerMenu.jsx";
 import OwnerOrders from "./pages/OwnerOrders.jsx";
 import OwnerReturns from "./pages/OwnerReturns.jsx";
 
+import DeliveryHistory from "./pages/DeliveryHistory.jsx";
+
 function HomeRedirect() {
   const { user, loading } = useAuth();
 
@@ -131,6 +133,14 @@ function App() {
         element={
           <Page roles={["DELIVERY"]}>
             <DeliveryDashboard />
+          </Page>
+        }
+      />
+      <Route
+        path="/delivery/history"
+        element={
+          <Page roles={["DELIVERY"]}>
+            <DeliveryHistory />
           </Page>
         }
       />

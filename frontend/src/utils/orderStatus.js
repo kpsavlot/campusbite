@@ -28,3 +28,9 @@ export const OWNER_NEXT_STEP = {
   ACCEPTED: { status: "PREPARING", label: "Start preparing" },
   PREPARING: { status: "READY", label: "Mark ready" },
 };
+
+// the one button a delivery partner sees for each status
+export const DELIVERY_NEXT_STEP = {
+  ASSIGNED: { status: "OUT_FOR_DELIVERY", label: "Out for delivery" },
+  OUT_FOR_DELIVERY: { status: "DELIVERED", label: "Mark delivered" },
+};

@@ -9,10 +9,15 @@ import Layout from "./components/Layout.jsx";
 import { useAuth } from "./context/AuthContext.jsx";
 import { ROLE_HOME } from "./utils/roles.js";
 import RestaurantMenu from "./pages/RestaurantMenu.jsx";
+
 import Cart from "./pages/Cart.jsx";
 import MyOrders from "./pages/MyOrders.jsx";
 import OrderDetail from "./pages/OrderDetail.jsx";
 import AiInsights from "./pages/AiInsights.jsx";
+
+import OwnerMenu from "./pages/OwnerMenu.jsx";
+import OwnerOrders from "./pages/OwnerOrders.jsx";
+import OwnerReturns from "./pages/OwnerReturns.jsx";
 
 function HomeRedirect() {
   const { user, loading } = useAuth();
@@ -94,6 +99,30 @@ function App() {
         element={
           <Page roles={["OWNER"]}>
             <OwnerDashboard />
+          </Page>
+        }
+      />
+      <Route
+        path="/owner/menu"
+        element={
+          <Page roles={["OWNER"]}>
+            <OwnerMenu />
+          </Page>
+        }
+      />
+      <Route
+        path="/owner/orders"
+        element={
+          <Page roles={["OWNER"]}>
+            <OwnerOrders />
+          </Page>
+        }
+      />
+      <Route
+        path="/owner/returns"
+        element={
+          <Page roles={["OWNER"]}>
+            <OwnerReturns />
           </Page>
         }
       />

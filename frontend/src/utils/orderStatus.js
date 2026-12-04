@@ -20,3 +20,11 @@ export const TRACK_STEPS = [
   "OUT_FOR_DELIVERY",
   "DELIVERED",
 ];  
+
+// the one button an owner sees for each status
+// READY has no entry here: it shows the "assign a delivery partner" control instead
+export const OWNER_NEXT_STEP = {
+  PLACED: { status: "ACCEPTED", label: "Accept order" },
+  ACCEPTED: { status: "PREPARING", label: "Start preparing" },
+  PREPARING: { status: "READY", label: "Mark ready" },
+};

@@ -597,3 +597,141 @@ textarea {
   gap: 8px;
   margin: 8px 0 14px;
 }
+
+/* ---------- touch targets, focus and long text ---------- */
+.btn,
+select,
+.search-bar input,
+.field input {
+  min-height: 42px;
+}
+
+.btn-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+
+.order-card,
+.item-card,
+.section,
+.cart-line,
+.stat-card {
+  overflow-wrap: anywhere;
+}
+
+/* ---------- small screens (phones) ---------- */
+@media (max-width: 600px) {
+  h1 {
+    font-size: 24px;
+  }
+
+  h2 {
+    font-size: 20px;
+  }
+
+  .container {
+    padding: 14px 12px;
+  }
+
+  .actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .actions .btn,
+  .actions select {
+    width: 100%;
+  }
+
+  .search-bar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .search-bar input,
+  .search-bar input.small,
+  .search-bar select,
+  .search-bar .btn {
+    width: 100%;
+    flex: none;
+  }
+
+  .search-bar label {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: 14px;
+  }
+
+  .order-head {
+    flex-wrap: wrap;
+  }
+
+  .cart-line {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .cart-line .qty {
+    justify-content: space-between;
+  }
+
+  .qty button {
+    width: 42px;
+    height: 42px;
+  }
+
+  .reminder {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .error-box {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .line {
+    flex-wrap: wrap;
+  }
+
+  .pagination {
+    gap: 8px;
+  }
+
+  .pagination .btn {
+    flex: 1;
+  }
+
+  .stats-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .stat-value {
+    font-size: 18px;
+  }
+
+  .tabs .tab {
+    flex: 1;
+    text-align: center;
+  }
+
+  .track-step {
+    font-size: 11px;
+    padding: 5px 8px;
+  }
+
+  .summary-box {
+    max-width: 100%;
+  }
+}

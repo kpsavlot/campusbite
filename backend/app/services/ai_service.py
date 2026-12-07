@@ -130,11 +130,12 @@ Rules:
 
 def get_order_insight(question: str, customer: User, db: Session) -> Tuple[str, int]:
 
-    if not settings.OPENAI_API_KEY:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="The ai feature is not configured"
-        )
+    if not settings.AI_MOCK_MODE:
+        if not settings.OPENAI_API_KEY:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="The ai feature is not configured"
+            )
 
     context, orders_count = build_order_context(customer, db)
 

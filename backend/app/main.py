@@ -77,7 +77,7 @@ Base.metadata.create_all(bind=engine)
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173"],
+    allow_origins=[settings.CORS_ORIGINS.strip()],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

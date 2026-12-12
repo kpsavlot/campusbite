@@ -1,0 +1,35 @@
+services:
+  # 1. Backend (FastAPI via Docker)
+  - type: web
+    name: campusbite-backend
+    runtime: docker
+    plan: free
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    envVars:
+      - key: DATABASE_URL
+        value: sqlite:///./campusbite.db
+      - key: JWT_SECRET
+        generateValue: true
+      - key: AI_MOCK_MODE
+        value: "true"
+      - key: CORS_ORIGINS
+        value: "https://onrender.com"
+
+  # 2. Frontend (React + Vite Static Site)
+  - type: web
+    name: campusbite-frontend
+    runtime: static
+    rootDir: frontend
+    buildCommand: npm install && npm run build
+    staticPublishPath: dist
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    envVars:
+      - key: VITE_API_URL
+        fromService:
+          type: web
+          name: campusbite-backend
+          property: host
